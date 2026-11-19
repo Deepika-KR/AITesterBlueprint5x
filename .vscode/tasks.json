@@ -51,6 +51,57 @@
 			],
 			"isBackground": false,
 			"problemMatcher": []
+		},
+		{
+			"label": "npm-install-and-build",
+			"type": "shell",
+			"command": "cd /d \"C:\\Users\\Deepika\\OneDrive\\Documents\\AITesterBlueprint5x\\Chapter_04_AI_Agents_Basics\\01_Intelligent_Test_Planning_AIAgent\\02_Implementation\" && npm install && npm run build",
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install and build Jira Test Plan app",
+			"type": "shell",
+			"command": "npm install",
+			"args": [],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Start Jira Test Plan app",
+			"type": "shell",
+			"command": "npm start",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Jira Test Plan app",
+			"type": "shell",
+			"command": "npm run build",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build Jira app from implementation",
+			"type": "shell",
+			"command": "Set-Location -LiteralPath 'c:\\Users\\Deepika\\OneDrive\\Documents\\AITesterBlueprint5x\\Chapter_04_AI_Agents_Basics\\01_Intelligent_Test_Planning_AIAgent\\02_Implementation'; npm run build",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Jira app",
+			"type": "shell",
+			"command": "Set-Location -LiteralPath 'c:\\Users\\Deepika\\OneDrive\\Documents\\AITesterBlueprint5x\\Chapter_04_AI_Agents_Basics\\01_Intelligent_Test_Planning_AIAgent\\02_Implementation'; npm start",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Install implementation dependencies",
+			"type": "shell",
+			"command": "Set-Location -LiteralPath 'c:\\Users\\Deepika\\OneDrive\\Documents\\AITesterBlueprint5x\\Chapter_04_AI_Agents_Basics\\01_Intelligent_Test_Planning_AIAgent\\02_Implementation'; npm install",
+			"isBackground": false,
+			"problemMatcher": []
 		}
 	]
 }
