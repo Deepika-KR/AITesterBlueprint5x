@@ -1,10 +1,108 @@
 import express from "express";
 import cors from "cors";
-import { getGroqConfig, getJiraConfig, getOllamaConfig } from "./config.js";
+import { authConfigurationError, clearSessionCookie, createSessionToken, hasValidSession, matchesAppPassword, setSessionCookie } from "./auth.js";
+import { getAuthConfig, getGroqConfig, getJiraConfig, getOllamaConfig } from "./config.js";
 
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: "1mb" }));
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+function createRateLimiter(limit, windowMs) {
+  const requests = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    let entry = requests.get(key);
+
+    if (!entry || entry.resetAt <= now) {
+      if (requests.size >= 5000) {
+        for (const [ip, bucket] of requests) {
+          if (bucket.resetAt <= now) requests.delete(ip);
+        }
+      }
+      if (requests.size >= 5000 && !entry) {
+        return res.status(429).json({ error: "Too many requests. Try again later." });
+      }
+      entry = { count: 0, resetAt: now + windowMs };
+      requests.set(key, entry);
+    }
+
+    entry.count += 1;
+    res.setHeader("RateLimit-Limit", String(limit));
+    res.setHeader("RateLimit-Remaining", String(Math.max(0, limit - entry.count)));
+    res.setHeader("RateLimit-Reset", String(Math.ceil(entry.resetAt / 1000)));
+    if (entry.count > limit) {
+      res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
+      return res.status(429).json({ error: "Too many requests. Try again later." });
+    }
+    next();
+  };
+}
+
+app.use("/api", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "same-origin");
+  next();
+});
+app.use("/api", cors({
+  origin(origin, callback) {
+    callback(null, Boolean(origin && getAuthConfig().allowedOrigins.includes(origin)));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type"]
+}));
+app.use("/api", createRateLimiter(120, 60 * 1000));
+app.use(express.json({ limit: "32kb" }));
+app.use((error, _req, res, next) => {
+  if (error.type === "entity.too.large") return res.status(413).json({ error: "Request body is too large." });
+  if (error.type === "entity.parse.failed") return res.status(400).json({ error: "Invalid JSON request body." });
+  next(error);
+});
+
+function requireAllowedOrigin(req, res, next) {
+  const origin = req.get("origin");
+  if (!origin || !getAuthConfig().allowedOrigins.includes(origin)) {
+    return res.status(403).json({ error: "Request origin is not allowed." });
+  }
+  next();
+}
+
+app.get("/api/auth/session", (_req, res) => {
+  const configurationError = authConfigurationError();
+  if (configurationError) return res.status(503).json({ error: configurationError });
+  res.json({ authenticated: hasValidSession(_req) });
+});
+
+app.post("/api/auth/login", createRateLimiter(5, 15 * 60 * 1000), requireAllowedOrigin, (req, res) => {
+  const configurationError = authConfigurationError();
+  if (configurationError) return res.status(503).json({ error: configurationError });
+  if (typeof req.body?.password !== "string" || req.body.password.length > 1024) {
+    return res.status(400).json({ error: "Enter the application password." });
+  }
+  if (!matchesAppPassword(req.body.password)) {
+    return res.status(401).json({ error: "Invalid application password." });
+  }
+  setSessionCookie(res, createSessionToken());
+  res.json({ authenticated: true });
+});
+
+app.use("/api", (req, res, next) => {
+  const configurationError = authConfigurationError();
+  if (configurationError) return res.status(503).json({ error: configurationError });
+  if (!hasValidSession(req)) return res.status(401).json({ error: "Authentication required." });
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+    return requireAllowedOrigin(req, res, next);
+  }
+  next();
+});
+
+app.post("/api/auth/logout", (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ authenticated: false });
+});
 
 function adfToText(value) {
   if (!value) return "";
@@ -146,7 +244,7 @@ app.post("/api/settings/test-ollama", async (_req, res) => {
 
 app.get("/api/issues/:key", async (req, res) => {
   const key = normalizeIssueKey(req.params.key);
-  if (!/^[A-Z][A-Z0-9]*-\d+$/.test(key)) {
+  if (!/^[A-Z][A-Z0-9]{0,49}-\d{1,10}$/.test(key)) {
     return res.status(400).json({ error: "Enter a valid Jira issue ID, for example QA-123." });
   }
   try {
@@ -214,7 +312,7 @@ ${missing}
 
 app.post("/api/generate", async (req, res) => {
   const key = normalizeIssueKey(req.body?.issueId || req.body?.issueKey);
-  if (!/^[A-Z][A-Z0-9]*-\d+$/.test(key)) {
+  if (!/^[A-Z][A-Z0-9]{0,49}-\d{1,10}$/.test(key)) {
     return res.status(400).json({ error: "Enter a valid Jira issue ID, for example QA-123." });
   }
   try {
@@ -264,6 +362,10 @@ Rules:
     const result = errorResponse(error, "Unable to generate the test plan. Check your connection and try again.");
     res.status(result.status).json({ error: result.message });
   }
+});
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "API endpoint not found." });
 });
 
 export default app;

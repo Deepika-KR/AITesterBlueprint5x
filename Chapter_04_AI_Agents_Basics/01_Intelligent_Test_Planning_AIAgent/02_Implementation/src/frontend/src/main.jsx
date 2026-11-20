@@ -4,6 +4,10 @@ import "./styles.css";
 
 function App() {
   const [page, setPage] = useState("main");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
   const [issueId, setIssueId] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -15,14 +19,74 @@ function App() {
   const [testResult, setTestResult] = useState(null);
 
   useEffect(() => {
-    fetch("/api/config/status")
+    fetch("/api/auth/session", { credentials: "same-origin" })
       .then(async (response) => {
         const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Unable to check authentication.");
+        setAuthenticated(data.authenticated);
+      })
+      .catch((err) => setAuthError(err.message))
+      .finally(() => setAuthLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    fetch("/api/config/status", { credentials: "same-origin" })
+      .then(async (response) => {
+        const data = await response.json();
+        if (response.status === 401) {
+          setAuthenticated(false);
+          throw new Error(data.error || "Sign in again to continue.");
+        }
         if (!response.ok) throw new Error(data.error || "Unable to load configuration status.");
         setStatus(data);
       })
       .catch((err) => setStatusError(err.message));
-  }, []);
+  }, [authenticated]);
+
+  async function login(event) {
+    event.preventDefault();
+    setAuthError("");
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ password })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to sign in.");
+      setPassword("");
+      setAuthenticated(true);
+    } catch (err) {
+      setAuthError(err.message);
+    }
+  }
+
+  async function logout() {
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin"
+      });
+      if (response.status === 401) {
+        setAuthenticated(false);
+        setStatus(null);
+        setPlan("");
+        setIssue(null);
+        return;
+      }
+      if (!response.ok) throw new Error("Unable to sign out. Please try again.");
+      setAuthenticated(false);
+      setStatus(null);
+      setPlan("");
+      setIssue(null);
+      setTestResult(null);
+      setAuthError("");
+    } catch (err) {
+      setAuthError(err.message);
+    }
+  }
 
   async function generate(event) {
     event.preventDefault();
@@ -34,9 +98,11 @@ function App() {
       const response = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({ issueId: issueId.trim().toUpperCase() })
       });
       const data = await response.json();
+      if (response.status === 401) setAuthenticated(false);
       if (!response.ok) throw new Error(data.error || "Unable to generate the test plan.");
       setIssue(data.issue);
       setPlan(data.plan);
@@ -51,8 +117,9 @@ function App() {
     setTesting(true);
     setTestResult(null);
     try {
-      const response = await fetch(path, { method: "POST" });
+      const response = await fetch(path, { method: "POST", credentials: "same-origin" });
       const data = await response.json();
+      if (response.status === 401) setAuthenticated(false);
       if (!response.ok) throw new Error(data.error);
       setTestResult({ message: data.message, error: false });
     } catch (err) {
@@ -62,12 +129,42 @@ function App() {
     }
   }
 
+  if (authLoading) {
+    return <main className="app"><section className="panel auth-panel">Checking sign-in...</section></main>;
+  }
+
+  if (!authenticated) {
+    return (
+      <main className="app">
+        <section className="panel auth-panel">
+          <h1>Sign in</h1>
+          <form onSubmit={login} className="prompt">
+            <label htmlFor="app-password">Application password</label>
+            <input
+              id="app-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              maxLength={1024}
+            />
+            <button type="submit">Sign in</button>
+          </form>
+          {authError && <p className="state error" role="alert">{authError}</p>}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="app">
       <nav className="tabs" aria-label="Application pages">
         <button className={page === "main" ? "active" : ""} onClick={() => setPage("main")}>Main page</button>
         <button className={page === "settings" ? "active" : ""} onClick={() => setPage("settings")}>Settings</button>
+        <button className="sign-out" onClick={logout}>Sign out</button>
       </nav>
+      {authError && <p className="state error" role="alert">{authError}</p>}
 
       {page === "main" ? (
         <section className="panel main-panel">

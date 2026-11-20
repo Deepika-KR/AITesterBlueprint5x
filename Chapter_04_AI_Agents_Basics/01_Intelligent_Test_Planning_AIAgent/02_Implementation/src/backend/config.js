@@ -36,3 +36,30 @@ export function getGroqConfig() {
 export function getOllamaConfig() {
   return { baseUrl: (process.env.OLLAMA_BASE_URL || "").trim().replace(/\/+$/, "") };
 }
+
+export function getAuthConfig() {
+  const allowedOrigins = (process.env.APP_ORIGIN || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (process.env.VERCEL_URL) allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    allowedOrigins.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
+  if (process.env.NODE_ENV !== "production") {
+    allowedOrigins.push("http://127.0.0.1:5173", "http://localhost:5173");
+  }
+
+  return {
+    appPassword: process.env.APP_PASSWORD || "",
+    sessionSecret: process.env.SESSION_SECRET || "",
+    allowedOrigins: [...new Set(allowedOrigins.map((value) => {
+      try {
+        return new URL(value).origin;
+      } catch {
+        return "";
+      }
+    }).filter(Boolean))]
+  };
+}

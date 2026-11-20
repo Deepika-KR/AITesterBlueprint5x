@@ -16,7 +16,10 @@ body {
   cursor: pointer;
 }
 .tabs button.active { background: #111; color: #fff; }
+.tabs .sign-out { margin-left: auto; }
 .panel { border: 3px solid #111; border-radius: 18px; min-height: 520px; padding: 24px; }
+.auth-panel { max-width: 620px; min-height: 0; margin: 10vh auto 0; }
+.auth-panel h1 { margin: 0 0 18px; text-align: center; }
 .main-panel h1, .settings-panel h1 { margin: 0 0 18px; text-align: center; }
 .prompt { max-width: 560px; margin: 0 auto 18px; display: grid; gap: 8px; }
 .prompt input { border: 2px solid #111; border-radius: 8px; padding: 12px; font-size: 16px; }
