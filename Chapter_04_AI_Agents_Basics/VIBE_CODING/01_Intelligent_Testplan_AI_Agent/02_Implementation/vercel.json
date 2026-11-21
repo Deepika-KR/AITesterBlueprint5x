@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "ai5x-testplanaiagent",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.js"
+    }
+  ]
+}
