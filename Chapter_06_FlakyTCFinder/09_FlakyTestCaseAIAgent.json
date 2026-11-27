@@ -1,0 +1,225 @@
+{
+  "name": "09_FlakyTestCaseAIAgent",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "<__PLACEHOLDER_VALUE__Jenkins console URL__>",
+        "options": {}
+      },
+      "id": "a93dd463-a259-4286-a758-d4e802314e50",
+      "name": "Fetch the Jenkins Console Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -320,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "id": "d86e973b-f567-4e62-b166-4a64c5ec7d8d",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -560,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## In the real time we need to schedule and fetch the jenkins console then AI agents automatically works",
+        "height": 128,
+        "width": 176
+      },
+      "id": "2bec25f3-df0d-4dab-a7ca-6eee07605b07",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -592,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Flaky TestCase Finder",
+        "formDescription": "Flaky TestCase Finder",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Build run 1",
+              "fieldType": "file"
+            },
+            {
+              "fieldLabel": "Build run 2",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e58f5f16-1757-4a16-b3a6-81a6295459f5",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -400,
+        -128
+      ],
+      "webhookId": "d41fc1ee-d39b-4b6d-8d55-b4a866699b5d"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item;\nconst keys = Object.keys(item.binary || {}).sort();\nlet merged = '';\nfor (const key of keys) {\n  const buf = await this.helpers.getBinaryDataBuffer($itemIndex, key);\n  const name = item.binary[key].fileName || key;\n  merged += '===== ' + name + ' =====' + String.fromCharCode(10) + buf.toString('utf8') + String.fromCharCode(10, 10);\n}\nconst file = await this.helpers.prepareBinaryData(Buffer.from(merged, 'utf8'), 'merged_build_runs.txt', 'text/plain');\nreturn { json: { merged_text: merged }, binary: { data: file } };"
+      },
+      "id": "09f1cf4c-f7bc-40e8-9c48-8faaac268443",
+      "name": "Merge Files Into Text File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You will get two build runs merged into one text file:\n\n{{ $json.merged_text }}",
+        "options": {
+          "systemMessage": "You will receive the two JSON files, which contains past test cases , buildl number 1 and build number 2. Your task is to give them the flaky test case as a result. Thats it\n\nAs  a proper JSON file in this without the special characters.\n\n{\n   \"total_tc\" : \"\"\n   \"flaky_tc\" : []\n}\ngive the list of title falky testcases as JSON, reply without \"\\n\""
+        }
+      },
+      "id": "c74a15e7-6902-4e01-8025-59ac30d4615a",
+      "name": "Perform the Flaky Analysis",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        96,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "1f0df0d1-692c-4135-862f-624c93acabde",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        80
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CMGFEC2J2",
+          "mode": "list",
+          "cachedResultName": "aitesting"
+        },
+        "text": "={{ $json.output }}",
+        "otherOptions": {}
+      },
+      "id": "2c4a786a-12dd-4a59-bc6d-e91a5ac0c64c",
+      "name": "Send a message",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        512,
+        -48
+      ],
+      "webhookId": "b19f268a-0792-42ef-b9d6-48dd28251936",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "48vYoIRRgTQLvTpc",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Merge Files Into Text File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Files Into Text File": {
+      "main": [
+        [
+          {
+            "node": "Perform the Flaky Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perform the Flaky Analysis": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Perform the Flaky Analysis",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f0aca588-9aaf-443a-854a-9969326bc622",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1b29ade0e7d49ae2eb1966e7d565979dc80065c588a1cc2ce2c3a9886aabb5d0"
+  },
+  "nodeGroups": [],
+  "id": "ZKdvLBPwIPUpRU1P",
+  "tags": []
+}
