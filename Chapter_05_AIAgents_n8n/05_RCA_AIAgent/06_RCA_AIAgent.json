@@ -1,0 +1,223 @@
+{
+  "name": "07_RCA_AIAgent",
+  "nodes": [
+    {
+      "parameters": {
+        "events": [
+          "jira:issue_updated"
+        ],
+        "additionalFields": {
+          "filter": "labels = \"RCA\""
+        }
+      },
+      "id": "ef41b5a2-007e-4388-9f8d-100fbfd35245",
+      "name": "Jira Trigger",
+      "type": "n8n-nodes-base.jiraTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        288,
+        64
+      ],
+      "webhookId": "37df5f64-ea6c-4418-99a0-ff94be98d68a",
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "tiBpm0lREV01kz7P",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ (($json.body || $json).changelog?.items || []).some(i => i.field === 'labels' && (i.toString || '').split(' ').includes('RCA') && !(i.fromString || '').split(' ').includes('RCA')) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "0325f9b7-9d06-4f4c-8069-46ad9218a2cb",
+      "name": "RCA label just added?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        512,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Issue Key: {{ ($json.body || $json).issue.key }}\n\nTitle: {{ ($json.body || $json).issue.fields.summary }}\n\nDescription: {{ ($json.body || $json).issue.fields.description }}",
+        "options": {
+          "systemMessage": "You are a senior engineer doing Root Cause Analysis (RCA) on a Jira ticket.\nUse the get_latest_commits tool to review recent code changes, then write a concise RCA as plain text with these parts: Summary, Likely root cause (cite suspicious commits), Evidence, Recommended fix, Prevention. Keep it simple, without markdown tables."
+        }
+      },
+      "id": "b4e5521e-2b63-4c1b-90db-dfb9c63cdce1",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        736,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "768c11c3-b158-4203-b18f-d250fc25b68d",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        240
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Fetch the latest commits of the GitHub repository to help find the root cause of the bug.",
+        "url": "https://api.github.com/repos/Deepika-KR/AITesterBlueprint5x/commits",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "per_page",
+              "value": "15"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d2d72b8-9b65-4c3d-ac43-d1c4e7f22a19",
+      "name": "get_latest_commits",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "issueComment",
+        "issueKey": "={{ $('Jira Trigger').item.json.body?.issue?.key ?? $('Jira Trigger').item.json.issue.key }}",
+        "comment": "={{ \"RCA (AI generated):\\n\" + $json.output }}",
+        "options": {}
+      },
+      "id": "33566468-9b27-4c2f-ab7f-8dce1ccd0a80",
+      "name": "Add RCA comment to Jira",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        48
+      ],
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "tiBpm0lREV01kz7P",
+          "name": "Jira SW Cloud account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Jira Trigger": {
+      "main": [
+        [
+          {
+            "node": "RCA label just added?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RCA label just added?": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Add RCA comment to Jira",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_latest_commits": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "244cd822-3a5c-4635-9d3c-d4306b352e23",
+  "meta": {
+    "instanceId": "1b29ade0e7d49ae2eb1966e7d565979dc80065c588a1cc2ce2c3a9886aabb5d0"
+  },
+  "nodeGroups": [],
+  "id": "XontUzg3mDe0uK2h",
+  "tags": []
+}
